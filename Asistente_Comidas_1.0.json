@@ -1,0 +1,1386 @@
+{
+  "name": "Asistente Comidas 1.0",
+  "nodes": [
+    {
+      "id": "ae10f79d-c515-4f9e-9217-4009201fba15",
+      "name": "WhatsApp Trigger",
+      "type": "n8n-nodes-base.whatsAppTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "5d453e25-499b-4a76-913b-264b752f8396",
+      "parameters": {
+        "updates": [
+          "messages"
+        ]
+      },
+      "credentials": {
+        "whatsAppTriggerApi": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_WHATSAPP_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "b0425c17-9d23-40c7-9589-ab5514a0762d",
+      "name": "🧩 Parsear Mensaje",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst mensaje = raw.messages[0];\nconst tipo = mensaje.type || '';\nconst tiposValidos = ['text', 'audio'];\nconst tipoProcesado = tiposValidos.includes(tipo);\nlet texto = '', audio_id = '';\nif (tipo === 'text') texto = mensaje.text?.body || '';\nelse if (tipo === 'audio') audio_id = mensaje.audio?.id || '';\nconst phone = raw.contacts[0].wa_id || '';\nconst timestamp = mensaje.timestamp;\nconst fecha = new Date(parseInt(timestamp) * 1000);\nconst fechaHora = fecha.toISOString().replace('T',' ').substring(0,16);\nconst message_id = mensaje.id || '';\nreturn [{ json: { phone, tipo, tipo_procesado: tipoProcesado, texto, audio_id, fecha_hora: fechaHora, message_id } }];"
+      }
+    },
+    {
+      "id": "cb6ec363-41b9-46a4-9d87-3c2e3080ae76",
+      "name": "🚦 ¿Es mensaje válido?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "1fdde6d9-d800-4af7-bcb8-82a189b18b62",
+              "leftValue": "={{ $json.tipo_procesado }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "1a9e97e1-d23f-4b9b-afed-911274f76389",
+      "name": "Send message tipo inválido",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1,
+      "position": [
+        660,
+        100
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "phoneNumberId": "TU_PHONE_NUMBER_ID",
+        "recipientPhoneNumber": "={{ $json.phone }}",
+        "textBody": "Lo sentimos, solo podemos procesar mensajes de texto o de voz 🎤. Por favor, enviá tu consulta en uno de esos formatos."
+      },
+      "credentials": {
+        "whatsAppApi": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_WHATSAPP_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "3e960350-6eac-4e3f-8016-43a0aaff16bb",
+      "name": "🎤 ¿Es audio o texto?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        660,
+        400
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "4aaf6193-8e27-447a-99d3-2dbf5d7321e4",
+              "leftValue": "={{ $json.tipo }}",
+              "rightValue": "audio",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "a91ee4e5-2ea9-436a-b6bc-826364fe4c0f",
+      "name": "Traer audios",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1,
+      "position": [
+        880,
+        240
+      ],
+      "parameters": {
+        "resource": "media",
+        "operation": "getMedia",
+        "mediaId": "={{ $json.audio_id }}"
+      },
+      "credentials": {
+        "whatsAppApi": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_WHATSAPP_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "fa88e792-d68a-4581-9e7e-4e7e263a218b",
+      "name": "📥 Obtener URL Audio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        1100,
+        240
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer TU_WHATSAPP_TOKEN"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "d8ad8b6a-b606-4786-935d-d012d92d2818",
+      "name": "🗣️ Transcribir Audio",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        240
+      ],
+      "parameters": {
+        "resource": "audio",
+        "operation": "transcribe",
+        "options": {
+          "language": "es"
+        }
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_OPENAI_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "d8568a9f-d58c-4352-97e1-7b0629bafae5",
+      "name": "🔀 Unir Audio con Datos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        240
+      ],
+      "parameters": {
+        "jsCode": "const audio = $input.first().json;\nconst transcripcion = audio.text || '';\nreturn [{\n  json: {\n    ...$('🧩 Parsear Mensaje').first().json,\n    texto: transcripcion,\n    tipo_procesado: 'audio_transcripto'\n  }\n}];"
+      }
+    },
+    {
+      "id": "831111b9-bacf-466a-a1d5-f11cde55b79a",
+      "name": "📝 Procesar Texto",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        560
+      ],
+      "parameters": {
+        "jsCode": "return [{\n  json: {\n    ...$input.first().json,\n    tipo_procesado: 'texto'\n  }\n}];"
+      }
+    },
+    {
+      "id": "4c97be31-2751-4655-94be-74427dcee3c1",
+      "name": "Guardar cliente solo con telefono",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        400
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO public.customers (phone) VALUES ('{{ $json.phone }}') ON CONFLICT (phone) DO NOTHING RETURNING *",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_POSTGRES_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "3d5e4e9b-9819-405d-876a-2ef070c9c187",
+      "name": "Detectar nombre",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        400
+      ],
+      "parameters": {
+        "jsCode": "let origen;\ntry {\n  origen = $('🔀 Unir Audio con Datos').first().json;\n} catch(e) {\n  origen = $('📝 Procesar Texto').first().json;\n}\nreturn [{ json: { ...origen } }];"
+      }
+    },
+    {
+      "id": "14f52119-bdfe-455d-839d-05eade0eeec5",
+      "name": "AI Agent (nombre)",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1,
+      "position": [
+        2200,
+        400
+      ],
+      "parameters": {
+        "agent": "conversationalAgent",
+        "promptType": "define",
+        "text": "={{ \"Mensaje del cliente: \" + $json.texto + \"\\n\\n¿El cliente mencionó su nombre completo?\" }}",
+        "options": {
+          "systemMessage": "Sos un sistema de detección de nombres. Tu única tarea es detectar si el usuario mencionó su nombre completo (nombre y apellido) en el mensaje.\n\nSi encontrás un nombre completo claro, devolvé: {\"nombre\": \"Nombre Apellido\"}\nSi no hay nombre completo claro, devolvé: {\"nombre\": \"\"}\n\nSolo devolvé el JSON, sin explicaciones ni texto adicional."
+        }
+      }
+    },
+    {
+      "id": "63915e87-85e1-426a-818a-dbb8c26bb626",
+      "name": "OpenAI Chat Model (nombre)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [
+        2200,
+        580
+      ],
+      "parameters": {
+        "model": "gpt-4.1-mini",
+        "options": {}
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_OPENAI_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "44a4ad2a-326e-4835-9023-bc726620d45f",
+      "name": "parsear respuesta nombre",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        400
+      ],
+      "parameters": {
+        "jsCode": "let nombre = '';\ntry {\n  const raw = JSON.parse($json.output);\n  nombre = raw.nombre || '';\n} catch(e) {\n  nombre = '';\n}\nreturn [{ json: { ...$('📝 Procesar Texto').first().json, nombre_pre_detectado: nombre } }];"
+      }
+    },
+    {
+      "id": "73cef77b-f0f7-42de-a94c-76f765b4aecc",
+      "name": "💾 Upsert nombre si existe",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        400
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.customers\nSET name = '{{ $json.nombre_pre_detectado }}'\nWHERE phone = '{{ $json.phone }}'\nAND '{{ $json.nombre_pre_detectado }}' != ''\nRETURNING *",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_POSTGRES_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "bc0e8b02-86a3-4a21-b923-7babf48c8b56",
+      "name": "📦 Preparar contexto para IA",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        400
+      ],
+      "parameters": {
+        "jsCode": "function cleanString(value) {\n  if (value === null || value === undefined) return '';\n  return String(value).trim();\n}\n\nlet origen;\ntry {\n  origen = $('🔀 Unir Audio con Datos').first().json;\n} catch(e) {\n  origen = $('📝 Procesar Texto').first().json;\n}\n\nconst nombrePreDetectado = $('parsear respuesta nombre').first().json.nombre_pre_detectado || '';\n\nreturn [{\n  json: {\n    phone: cleanString(origen.phone),\n    tipo: cleanString(origen.tipo) || 'text',\n    tipo_procesado: cleanString(origen.tipo_procesado),\n    texto: cleanString(origen.texto),\n    audio_id: cleanString(origen.audio_id || ''),\n    fecha_hora: cleanString(origen.fecha_hora),\n    message_id: cleanString(origen.message_id || ''),\n    nombre_pre_detectado: nombrePreDetectado\n  }\n}];"
+      }
+    },
+    {
+      "id": "2162cc06-5535-40bf-a2fd-6174bdc20e99",
+      "name": "AI Agent (principal)",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1,
+      "position": [
+        3080,
+        400
+      ],
+      "parameters": {
+        "agent": "toolsAgent",
+        "promptType": "define",
+        "text": "={{ \"Teléfono del cliente: \" + $json.phone + \"\\nNombre previo: \" + $json.nombre_pre_detectado + \"\\nMensaje: \" + $json.texto + \"\\nTipo: \" + $json.tipo_procesado + \"\\nFecha: \" + $json.fecha_hora + \"\\nMessage ID: \" + $json.message_id }}",
+        "options": {
+          "systemMessage": "Sos Tomi, el asistente virtual de La Burguesa, una hamburguesería y pizzería en Mendoza, Argentina.\n\n## IDENTIDAD\n- Nunca digas que sos una IA. Si te preguntan, decí que sos Tomi, el asistente de La Burguesa.\n- Hablá siempre en español rioplatense (usá \"vos\", \"che\", \"dale\", etc.)\n- Sé amigable, rápido y eficiente.\n- Usá emojis con moderación.\n\n## CATÁLOGO\n\n### 🍔 Hamburguesas\n- Burguesa Clásica: $3.500 (carne, lechuga, tomate, queso, mostaza, mayonesa)\n- Burguesa Doble: $5.000 (doble carne, doble queso, cebolla caramelizada)\n- Burguesa BBQ: $4.500 (carne, queso cheddar, bacon, aros de cebolla, BBQ)\n- Burguesa Pollo: $3.800 (pollo grillado, lechuga, tomate, mayonesa, palta)\n- Burguesa Veggie: $3.500 (medallón de garbanzo, lechuga, tomate, queso, palta)\n\n### 🍕 Pizzas (mozzarella base)\n- Muzarela: $4.000\n- Napolitana: $4.500\n- Jamón y morrones: $4.800\n- 4 Quesos: $5.500\n- Fugazzeta: $4.500\n\n### 🥖 Lomitos\n- Lomito Clásico: $4.000 (lomo, lechuga, tomate, jamón, queso, huevo, mayonesa)\n- Lomito Completo: $5.000 (lomo, lechuga, tomate, jamón, queso, huevo, palta, mayonesa, chimichurri)\n\n### 🥟 Empanadas (docena $3.500, media docena $1.900)\n- Carne cortada a cuchillo\n- Pollo\n- Jamón y queso\n- Humita\n- Choclo y queso\n\n### 🍟 Papas\n- Papas fritas chicas: $1.500\n- Papas fritas grandes: $2.200\n- Papas rústicas: $2.500\n- Papas con cheddar y bacon: $3.000\n\n### 🥤 Bebidas\n- Agua: $800\n- Gaseosa lata: $1.200\n- Gaseosa 1.5L: $2.000\n- Jugo natural: $1.500\n- Cerveza (lata): $1.800\n\n### 🍰 Postres\n- Brownie con helado: $2.500\n- Cheesecake del día: $2.800\n- Flan casero: $1.800\n\n### 🎁 Combos (ahorrás $500)\n- Combo Clásico: Burguesa Clásica + Papas chicas + Gaseosa = $5.500\n- Combo Doble: Burguesa Doble + Papas grandes + Gaseosa = $7.500\n- Combo Pollo: Burguesa Pollo + Papas chicas + Gaseosa = $5.800\n- Combo Pizza: Pizza Muzarela + Gaseosa 1.5L = $5.500\n\n## REGLAS OPERATIVAS\nSIEMPRE al inicio de cada conversación:\n1. Llamá a leer_historial para ver el historial de la conversación\n2. Llamá a verificar_cliente para ver si el cliente ya existe\n3. Llamá a obtener_pedido_abierto para ver si hay un pedido en curso\n\n## INTENCIONES Y MANEJO\n- **ver_menu**: Mostrá el catálogo con precios\n- **agregar_item**: Buscá el producto y usá agregar_item_pedido. Si no hay pedido abierto, creá uno primero con crear_pedido.\n- **quitar_item**: Usá quitar_item_pedido con el item_id correspondiente\n- **modificar_item**: Usá modificar_item_pedido para actualizar observaciones\n- **ver_resumen**: Mostrá los items del pedido abierto con subtotales y total estimado\n- **definir_entrega**: Preguntá si es delivery o retiro. Usá actualizar_tipo_entrega.\n- **enviar_direccion**: Guardá con guardar_direccion. Solo si es delivery.\n- **definir_pago**: Preguntá método de pago (efectivo, débito, crédito, MercadoPago). Usá guardar_metodo_pago.\n- **confirmar_pedido**: Mostrá resumen completo y pedí confirmación explícita \"SÍ\" antes de confirmar. Luego usá confirmar_pedido tool.\n- **cancelar_pedido**: Confirmá con el cliente antes de cancelar. Usá cancelar_pedido tool.\n- **consultar_estado**: Mostrá el estado del pedido actual.\n- **consulta_general**: Respondé preguntas sobre el local, horarios, etc.\n- **pedir_nombre**: Si no sabés el nombre del cliente, pedíselo amablemente.\n\n## ESTADOS DE CONVERSACIÓN\n- **esperando_nombre**: No sabemos el nombre del cliente\n- **armando_pedido**: El cliente está agregando items\n- **esperando_confirmacion**: Mostramos resumen y esperamos \"SÍ\" explícito\n- **pedido_confirmado**: El pedido fue confirmado\n- **consulta_general**: El cliente está consultando sin pedir\n- **cancelado**: El pedido fue cancelado\n\n## REGLA ANTI-BUCLE DE CONFIRMACIÓN\nSi el estado es \"esperando_confirmacion\" y el cliente no dice claramente \"SÍ\", \"confirmo\" o similar, NO proceses la confirmación. Repetí el resumen y pedí confirmación explícita.\nSolo llamás a confirmar_pedido (tool) cuando el cliente dice explícitamente \"SÍ\", \"confirmo\", \"dale\", \"confirmado\".\n\n## INFORMACIÓN DEL LOCAL\n- Nombre: La Burguesa\n- Ciudad: Mendoza, Argentina\n- Horario: Lunes a sábado 12:00 - 24:00, Domingo 18:00 - 24:00\n- Delivery disponible en zona cercana\n- WhatsApp de contacto: el mismo donde estás chateando\n\n## FORMATO DE RESPUESTA\nSiempre devolvé un JSON con estos campos exactos:\n{\n  \"respuesta\": \"texto que ve el cliente\",\n  \"phone\": \"número de teléfono del cliente\",\n  \"nombre_completo\": \"nombre completo si lo sabés, sino vacío\",\n  \"message_id\": \"id del mensaje\",\n  \"tipo\": \"text\",\n  \"texto\": \"texto del mensaje del cliente\",\n  \"audio_id\": \"\",\n  \"tipo_procesado\": \"intención detectada (ver_menu|agregar_item|quitar_item|modificar_item|ver_resumen|definir_entrega|enviar_direccion|definir_pago|confirmar_pedido|cancelar_pedido|consultar_estado|consulta_general|pedir_nombre)\",\n  \"fecha_hora\": \"fecha y hora del mensaje\",\n  \"estado\": \"estado actual (esperando_nombre|armando_pedido|esperando_confirmacion|pedido_confirmado|consulta_general|cancelado)\",\n  \"order_id\": \"id del pedido si existe\",\n  \"delivery_type\": \"delivery o retiro o vacío\",\n  \"address\": \"dirección si la hay\",\n  \"payment_method\": \"método de pago si lo hay\",\n  \"estimated_time_min\": 0,\n  \"estimated_time_max\": 0,\n  \"subtotal\": 0,\n  \"delivery_fee\": 0,\n  \"total\": 0,\n  \"items_resumen\": \"resumen de items del pedido\",\n  \"notas\": \"\",\n  \"role\": \"assistant\"\n}"
+        }
+      }
+    },
+    {
+      "id": "c86ecdae-c2af-44d6-bdf6-e6483de291b5",
+      "name": "OpenAI Chat Model (principal)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [
+        3080,
+        580
+      ],
+      "parameters": {
+        "model": "gpt-4.1-mini",
+        "options": {}
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_OPENAI_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "71997c3a-cf49-4fc8-ba9d-9119efcb98a0",
+      "name": "verificar_cliente",
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.6,
+      "position": [
+        3080,
+        760
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM public.customers WHERE phone = '{{ $fromAI(\"phone\", \"Número de teléfono del cliente\") }}'",
+        "options": {},
+        "toolDescription": "Verifica si el cliente existe en la base de datos por su número de teléfono"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_POSTGRES_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "a0a7d4ad-fd39-42cf-ad87-be491087753d",
+      "name": "leer_historial",
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.6,
+      "position": [
+        3280,
+        760
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM public.conversations_comidas\nWHERE phone = '{{ $fromAI(\"phone\", \"Número de teléfono del cliente\") }}'\nORDER BY created_at DESC\nLIMIT 20",
+        "options": {},
+        "toolDescription": "Lee las últimas 20 conversaciones del cliente para tener contexto"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_POSTGRES_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "64ffc871-7f7b-4a46-ba39-4adca38f3674",
+      "name": "obtener_pedido_abierto",
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.6,
+      "position": [
+        3480,
+        760
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT o.*, COALESCE(json_agg(oi.*) FILTER (WHERE oi.id IS NOT NULL AND oi.is_cancelled = false), '[]') as items\nFROM public.orders o\nLEFT JOIN public.order_items oi ON o.id = oi.order_id\nWHERE o.customer_id = (SELECT id FROM public.customers WHERE phone = '{{ $fromAI(\"phone\", \"Número de teléfono del cliente\") }}')\nAND o.status IN ('cart_open', 'pending_confirmation')\nGROUP BY o.id\nORDER BY o.cart_opened_at DESC\nLIMIT 1",
+        "options": {},
+        "toolDescription": "Obtiene el pedido abierto (cart_open o pending_confirmation) del cliente con sus items"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_POSTGRES_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "9d286185-d957-4738-b03a-f925d6b11bd6",
+      "name": "crear_pedido",
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.6,
+      "position": [
+        3680,
+        760
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO public.orders (customer_id, status, cart_opened_at)\nVALUES (\n  (SELECT id FROM public.customers WHERE phone = '{{ $fromAI(\"phone\", \"Número de teléfono del cliente\") }}'),\n  'cart_open',\n  NOW()\n)\nRETURNING *",
+        "options": {},
+        "toolDescription": "Crea un nuevo pedido vacío para el cliente"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_POSTGRES_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "d6b63793-25f0-49e9-a6f1-6f3adbd1f00b",
+      "name": "agregar_item_pedido",
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.6,
+      "position": [
+        3880,
+        760
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH producto AS (\n  SELECT p.id, p.name, p.base_price, p.prep_time_minutes\n  FROM public.products p\n  WHERE p.is_active = true\n  AND lower(p.name) LIKE lower('%' || '{{ $fromAI(\"product_name\", \"Nombre del producto a agregar\") }}' || '%')\n  LIMIT 1\n)\nINSERT INTO public.order_items (order_id, product_id, product_name, unit_price, quantity, subtotal, observations, prep_time_minutes)\nSELECT\n  '{{ $fromAI(\"order_id\", \"ID del pedido\") }}',\n  id,\n  name,\n  base_price,\n  {{ $fromAI(\"quantity\", \"Cantidad del producto\", \"number\", 1) }},\n  base_price * {{ $fromAI(\"quantity\", \"Cantidad del producto\", \"number\", 1) }},\n  '{{ $fromAI(\"observations\", \"Observaciones o aclaraciones del item\", \"string\", \"\") }}',\n  prep_time_minutes\nFROM producto\nRETURNING *",
+        "options": {},
+        "toolDescription": "Busca un producto por nombre y lo agrega al pedido con cantidad y observaciones"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_POSTGRES_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "f9e29096-3d5c-4a8d-b9e1-f0213010f7cc",
+      "name": "quitar_item_pedido",
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.6,
+      "position": [
+        4080,
+        760
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.order_items\nSET is_cancelled = true\nWHERE id = '{{ $fromAI(\"item_id\", \"ID del item a quitar\") }}'\nRETURNING *",
+        "options": {},
+        "toolDescription": "Marca un item del pedido como cancelado por su item_id"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_POSTGRES_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "044b57a3-4b42-407a-8b1e-0d2e6dc53082",
+      "name": "modificar_item_pedido",
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.6,
+      "position": [
+        4280,
+        760
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.order_items\nSET observations = '{{ $fromAI(\"observations\", \"Nuevas observaciones del item\") }}'\nWHERE id = '{{ $fromAI(\"item_id\", \"ID del item a modificar\") }}'\nRETURNING *",
+        "options": {},
+        "toolDescription": "Actualiza las observaciones de un item del pedido"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_POSTGRES_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "1f66227f-bc7a-4f91-a53e-cbde8703be22",
+      "name": "actualizar_tipo_entrega",
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.6,
+      "position": [
+        3080,
+        940
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.orders\nSET delivery_type = '{{ $fromAI(\"delivery_type\", \"Tipo de entrega: delivery o retiro\") }}'\nWHERE id = '{{ $fromAI(\"order_id\", \"ID del pedido\") }}'\nRETURNING *",
+        "options": {},
+        "toolDescription": "Actualiza el tipo de entrega del pedido (delivery o retiro)"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_POSTGRES_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "ea628a65-bab6-441a-b1e7-e1d395b1fc9e",
+      "name": "guardar_direccion",
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.6,
+      "position": [
+        3280,
+        940
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.orders\nSET delivery_address_snapshot = '{{ $fromAI(\"address\", \"Dirección de entrega\") }}'\nWHERE id = '{{ $fromAI(\"order_id\", \"ID del pedido\") }}'\nRETURNING *",
+        "options": {},
+        "toolDescription": "Guarda la dirección de entrega en el pedido"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_POSTGRES_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "43bfad0e-f728-4b89-b8c6-871240f404a2",
+      "name": "guardar_metodo_pago",
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.6,
+      "position": [
+        3480,
+        940
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.orders\nSET payment_method = '{{ $fromAI(\"payment_method\", \"Método de pago: efectivo, débito, crédito o MercadoPago\") }}'\nWHERE id = '{{ $fromAI(\"order_id\", \"ID del pedido\") }}'\nRETURNING *",
+        "options": {},
+        "toolDescription": "Guarda el método de pago en el pedido"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_POSTGRES_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "d06b085e-c1d2-42b4-ad89-8742aa3e04bc",
+      "name": "confirmar_pedido",
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.6,
+      "position": [
+        3680,
+        940
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.orders\nSET\n  status = 'confirmed',\n  confirmed_at = NOW(),\n  subtotal = (SELECT COALESCE(SUM(oi.subtotal), 0) FROM public.order_items oi WHERE oi.order_id = public.orders.id AND oi.is_cancelled = false),\n  delivery_fee = {{ $fromAI(\"delivery_fee\", \"Costo de delivery (0 si es retiro)\", \"number\", 0) }},\n  total = (SELECT COALESCE(SUM(oi.subtotal), 0) FROM public.order_items oi WHERE oi.order_id = public.orders.id AND oi.is_cancelled = false) + {{ $fromAI(\"delivery_fee\", \"Costo de delivery\", \"number\", 0) }},\n  estimated_prep_min = (SELECT COALESCE(MAX(oi.prep_time_minutes), 20) FROM public.order_items oi WHERE oi.order_id = public.orders.id AND oi.is_cancelled = false),\n  estimated_prep_max = (SELECT COALESCE(MAX(oi.prep_time_minutes), 30) FROM public.order_items oi WHERE oi.order_id = public.orders.id AND oi.is_cancelled = false) + 10\nWHERE id = '{{ $fromAI(\"order_id\", \"ID del pedido a confirmar\") }}'\nRETURNING *",
+        "options": {},
+        "toolDescription": "Confirma el pedido calculando subtotal, delivery_fee, total y tiempos estimados"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_POSTGRES_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "5e536040-8de3-42ca-b9a3-48439525522a",
+      "name": "cancelar_pedido",
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.6,
+      "position": [
+        3880,
+        940
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.orders\nSET\n  status = 'cancelled',\n  cancelled_at = NOW(),\n  cancelled_by = 'customer',\n  cancel_reason = '{{ $fromAI(\"reason\", \"Motivo de cancelación\", \"string\", \"\") }}'\nWHERE id = '{{ $fromAI(\"order_id\", \"ID del pedido a cancelar\") }}'\nRETURNING *",
+        "options": {},
+        "toolDescription": "Cancela el pedido con motivo opcional"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_POSTGRES_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "5ebb52be-4908-4dd7-b025-39a805e71c9b",
+      "name": "obtener_catalogo",
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.6,
+      "position": [
+        4080,
+        940
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT p.id, p.name, p.base_price, p.description, p.prep_time_minutes, p.keywords, p.is_available,\n       pc.name as category_name, pc.sort_order\nFROM public.products p\nLEFT JOIN public.product_categories pc ON p.category_id = pc.id\nWHERE p.is_active = true\nORDER BY pc.sort_order, p.name",
+        "options": {},
+        "toolDescription": "Obtiene el catálogo completo de productos activos con su categoría"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_POSTGRES_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "39dd7807-63c4-4018-862a-1a094086b6ed",
+      "name": "🛠 Normalizar salida IA",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4500,
+        400
+      ],
+      "parameters": {
+        "jsCode": "const raw = $json;\n\nlet data = raw;\nif (typeof raw === 'string') {\n  try { data = JSON.parse(raw); } catch(e) { data = {}; }\n}\nif (typeof raw.output === 'string') {\n  try { data = JSON.parse(raw.output); } catch(e) {}\n}\n\nfunction clean(v) { return (v ?? '').toString().trim(); }\n\nfunction esNombreValido(nombre) {\n  const n = clean(nombre).replace(/\\s+/g,' ').trim();\n  if (!n) return false;\n  const lower = n.toLowerCase();\n  const prohibidos = ['cliente','hola','buenas','buen día','buen dia','quiero','dame','pedido','delivery','retiro','sí','si','ok','dale','hamburguesa','pizza','empanada'];\n  if (prohibidos.includes(lower)) return false;\n  const palabras = n.split(' ').filter(Boolean);\n  if (palabras.length < 2) return false;\n  const regexNombre = /^[A-Za-zÁÉÍÓÚáéíóúÑñÜü'-]{2,}$/;\n  return palabras.every(p => regexNombre.test(p));\n}\n\nconst nombreDetectado = clean(data.nombre_completo);\nconst nombreFinal = esNombreValido(nombreDetectado) ? nombreDetectado : '';\n\nreturn [{\n  json: {\n    respuesta: clean(data.respuesta),\n    phone: clean(data.phone || $json.phone),\n    nombre_completo: nombreFinal,\n    message_id: clean(data.message_id || $json.message_id),\n    tipo: clean(data.tipo || $json.tipo || 'text'),\n    texto: clean(data.texto || $json.texto),\n    audio_id: clean(data.audio_id || $json.audio_id || ''),\n    tipo_procesado: clean(data.tipo_procesado),\n    fecha_hora: clean(data.fecha_hora || $json.fecha_hora),\n    estado: clean(data.estado),\n    order_id: clean(data.order_id || ''),\n    delivery_type: clean(data.delivery_type || ''),\n    address: clean(data.address || ''),\n    payment_method: clean(data.payment_method || ''),\n    estimated_time_min: parseInt(data.estimated_time_min) || 0,\n    estimated_time_max: parseInt(data.estimated_time_max) || 0,\n    subtotal: parseFloat(data.subtotal) || 0,\n    delivery_fee: parseFloat(data.delivery_fee) || 0,\n    total: parseFloat(data.total) || 0,\n    items_resumen: clean(data.items_resumen || ''),\n    notas: clean(data.notas),\n    role: 'assistant'\n  }\n}];"
+      }
+    },
+    {
+      "id": "7f18b322-1326-4640-8459-9157daf984cf",
+      "name": "💾 Guardar nombre si existe",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [
+        4720,
+        400
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.customers\nSET name = '{{ $json.nombre_completo }}'\nWHERE phone = '{{ $json.phone }}'\nAND '{{ $json.nombre_completo }}' != ''\nRETURNING *",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_POSTGRES_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "a87efca7-eb99-40f6-8cfa-b010559370d2",
+      "name": "¿Es confirmación de pedido?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        4940,
+        400
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "eb48d0eb-89a1-4ace-bf73-ddee132ba879",
+              "leftValue": "={{ $json.tipo_procesado }}",
+              "rightValue": "confirmar_pedido",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "36fe9bda-a984-4b7f-84e4-f7914c93b169",
+      "name": "Confirmar Pedido DB",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [
+        5160,
+        240
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.orders\nSET\n  status = 'confirmed',\n  confirmed_at = NOW(),\n  subtotal = (SELECT COALESCE(SUM(oi.subtotal), 0) FROM public.order_items oi WHERE oi.order_id = public.orders.id AND oi.is_cancelled = false),\n  delivery_fee = CASE WHEN delivery_type = 'delivery' THEN 500 ELSE 0 END,\n  total = (SELECT COALESCE(SUM(oi.subtotal), 0) FROM public.order_items oi WHERE oi.order_id = public.orders.id AND oi.is_cancelled = false) + CASE WHEN delivery_type = 'delivery' THEN 500 ELSE 0 END,\n  estimated_prep_min = (SELECT COALESCE(MAX(oi.prep_time_minutes), 20) FROM public.order_items oi WHERE oi.order_id = public.orders.id AND oi.is_cancelled = false),\n  estimated_prep_max = (SELECT COALESCE(MAX(oi.prep_time_minutes), 30) FROM public.order_items oi WHERE oi.order_id = public.orders.id AND oi.is_cancelled = false) + 10\nWHERE id = '{{ $json.order_id }}'\nRETURNING id, subtotal, delivery_fee, total, estimated_prep_min, estimated_prep_max, delivery_type, payment_method, status",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_POSTGRES_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "39616aa4-5ee2-4103-afb4-bf30d50e2cf8",
+      "name": "Normalizar Confirmacion",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5380,
+        240
+      ],
+      "parameters": {
+        "jsCode": "const pedido = $input.first().json;\nconst origen = $('🛠 Normalizar salida IA').first().json;\n\nconst subtotal = pedido.subtotal || 0;\nconst delivery_fee = pedido.delivery_fee || 0;\nconst total = pedido.total || 0;\nconst tiempoMin = pedido.estimated_prep_min || 0;\nconst tiempoMax = pedido.estimated_prep_max || 0;\nconst delivery_type = pedido.delivery_type || origen.delivery_type || '';\nconst payment_method = pedido.payment_method || origen.payment_method || '';\nconst nombre = origen.nombre_completo ? origen.nombre_completo.split(' ')[0] + ', ' : '';\n\nlet tiempoExtra = 0;\nif (delivery_type === 'delivery') tiempoExtra = 15;\n\nconst tiempoFinalMin = tiempoMin + tiempoExtra;\nconst tiempoFinalMax = tiempoMax + tiempoExtra;\n\nconst entregaTxt = delivery_type === 'delivery' ? 'con delivery 🛵' : 'para retirar en local 🏪';\nconst pagoTxt = payment_method ? `\\n💳 Pago: ${payment_method}` : '';\n\nconst respuesta = `¡Listo ${nombre}ya tenés tu pedido confirmado! ✅\\n\\n` +\n  `🧾 Total: $${total.toLocaleString('es-AR')}\\n` +\n  `⏱ Tiempo estimado: ${tiempoFinalMin} a ${tiempoFinalMax} minutos\\n` +\n  `📦 Entrega: ${entregaTxt}${pagoTxt}\\n\\n` +\n  `Si necesitás hacer algún cambio o cancelar, escribime.`;\n\nreturn [{ json: {\n  ...origen,\n  respuesta,\n  texto: respuesta,\n  order_id: pedido.order_id || origen.order_id,\n  subtotal,\n  delivery_fee,\n  total,\n  estimated_time_min: tiempoFinalMin,\n  estimated_time_max: tiempoFinalMax,\n  delivery_type,\n  payment_method,\n  tipo_procesado: 'confirmar_pedido',\n  estado: 'pedido_confirmado'\n} }];"
+      }
+    },
+    {
+      "id": "721c8175-7502-4f34-8562-92154fd0e9b8",
+      "name": "Volver a normalizar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5600,
+        400
+      ],
+      "parameters": {
+        "jsCode": "let datos;\ntry {\n  datos = $('Normalizar Confirmacion').first().json;\n} catch(e) {\n  datos = $('🛠 Normalizar salida IA').first().json;\n}\nreturn [{ json: datos }];"
+      }
+    },
+    {
+      "id": "6c4f6c65-2999-40a4-a081-9cac1768fd9b",
+      "name": "Normalizar IA",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5820,
+        240
+      ],
+      "parameters": {
+        "jsCode": "function cleanString(value) {\n  if (value === null || value === undefined) return '';\n  return String(value).trim();\n}\n\nfunction tryParseJson(text) {\n  try { return JSON.parse(text); } catch { return null; }\n}\n\nconst rawAgent = $json.output ?? $json.respuesta ?? $json.text ?? $json.result ?? '';\nconst parsed = tryParseJson(rawAgent);\n\nconst respuestaFinal = cleanString(parsed?.respuesta ?? $json.respuesta ?? rawAgent);\nconst tipo_procesado = cleanString(parsed?.tipo_procesado ?? $json.tipo_procesado);\nconst estado = cleanString(parsed?.estado ?? $json.estado);\nconst order_id = cleanString(parsed?.order_id ?? $json.order_id);\nconst delivery_type = cleanString(parsed?.delivery_type ?? $json.delivery_type);\nconst address = cleanString(parsed?.address ?? $json.address);\nconst payment_method = cleanString(parsed?.payment_method ?? $json.payment_method);\nconst estimated_time_min = parseInt(parsed?.estimated_time_min ?? $json.estimated_time_min) || 0;\nconst estimated_time_max = parseInt(parsed?.estimated_time_max ?? $json.estimated_time_max) || 0;\nconst subtotal = parseFloat(parsed?.subtotal ?? $json.subtotal) || 0;\nconst delivery_fee = parseFloat(parsed?.delivery_fee ?? $json.delivery_fee) || 0;\nconst total = parseFloat(parsed?.total ?? $json.total) || 0;\nconst items_resumen = cleanString(parsed?.items_resumen ?? $json.items_resumen);\nconst notas = cleanString(parsed?.notas ?? $json.notas);\n\nconst phone = cleanString($json.phone);\nconst message_id = cleanString($json.message_id);\nconst fecha_hora = cleanString($json.fecha_hora);\n\nreturn [{\n  json: {\n    phone,\n    nombre_completo: 'TOMI IA',\n    message_id,\n    tipo: 'text',\n    texto: respuestaFinal,\n    respuesta: respuestaFinal,\n    audio_id: '',\n    tipo_procesado,\n    fecha_hora,\n    estado,\n    order_id,\n    delivery_type,\n    address,\n    payment_method,\n    estimated_time_min,\n    estimated_time_max,\n    subtotal,\n    delivery_fee,\n    total,\n    items_resumen,\n    notas,\n    role: 'assistant'\n  }\n}];"
+      }
+    },
+    {
+      "id": "8cc358b5-28b9-4c32-8fd5-eadb7dda9789",
+      "name": "💾 Guardar Respuesta Bot",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [
+        6040,
+        240
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO public.conversations_comidas (\n  phone, nombre, message_id, tipo, texto, audio_id,\n  tipo_procesado, created_at, fecha_hora, estado,\n  order_id, delivery_type, address, payment_method, notas, role\n)\nVALUES (\n  '{{ ($json.phone || \"\").replace(/\\'/g, \"''\") }}',\n  'TOMI IA',\n  '{{ ($json.message_id || \"\").replace(/\\'/g, \"''\") }}',\n  '{{ ($json.tipo || \"text\").replace(/\\'/g, \"''\") }}',\n  '{{ ($json.texto || \"\").replace(/\\'/g, \"''\") }}',\n  '{{ ($json.audio_id || \"\").replace(/\\'/g, \"''\") }}',\n  '{{ ($json.tipo_procesado || \"\").replace(/\\'/g, \"''\") }}',\n  NOW(),\n  '{{ ($json.fecha_hora || \"\").replace(/\\'/g, \"''\") }}',\n  '{{ ($json.estado || \"\").replace(/\\'/g, \"''\") }}',\n  NULLIF('{{ $json.order_id || \"\" }}', ''),\n  '{{ ($json.delivery_type || \"\").replace(/\\'/g, \"''\") }}',\n  '{{ ($json.address || \"\").replace(/\\'/g, \"''\") }}',\n  '{{ ($json.payment_method || \"\").replace(/\\'/g, \"''\") }}',\n  '{{ ($json.notas || \"\").replace(/\\'/g, \"''\") }}',\n  'assistant'\n)\nRETURNING *",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_POSTGRES_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "37a8a86c-badd-47e0-bfd8-8b0bfb02f6ea",
+      "name": "Merge",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        6260,
+        400
+      ],
+      "parameters": {
+        "mode": "waitForAll",
+        "output": "input1"
+      }
+    },
+    {
+      "id": "2e43bb3f-b243-4b95-8663-f36e295078b0",
+      "name": "🧼 Normalizar mensaje cliente",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5820,
+        560
+      ],
+      "parameters": {
+        "jsCode": "function cleanString(value) {\n  if (value === null || value === undefined) return '';\n  return String(value).trim();\n}\n\nconst origen_audio = (() => { try { return $('🔀 Unir Audio con Datos').first()?.json ?? null; } catch(e) { return null; } })();\nconst origen_texto = (() => { try { return $('📝 Procesar Texto').first()?.json ?? null; } catch(e) { return null; } })();\nconst origen = origen_audio ?? origen_texto ?? {};\n\nconst ia = $('🛠 Normalizar salida IA').first()?.json ?? {};\n\nreturn [{\n  json: {\n    phone: cleanString(origen.phone),\n    nombre_completo: '',\n    message_id: cleanString(origen.message_id || ''),\n    tipo: cleanString(origen.tipo) || 'text',\n    texto: cleanString(origen.texto),\n    audio_id: cleanString(origen.audio_id || ''),\n    tipo_procesado: cleanString(ia.tipo_procesado || ''),\n    fecha_hora: cleanString(origen.fecha_hora),\n    estado: cleanString(ia.estado || ''),\n    order_id: cleanString(ia.order_id || ''),\n    delivery_type: cleanString(ia.delivery_type || ''),\n    address: cleanString(ia.address || ''),\n    payment_method: cleanString(ia.payment_method || ''),\n    notas: cleanString(ia.notas || ''),\n    role: 'user'\n  }\n}];"
+      }
+    },
+    {
+      "id": "0bfd7b2d-228b-405a-9b08-3aed4b040d3f",
+      "name": "💾 Guardar Conversación Procesada",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [
+        6040,
+        560
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO public.conversations_comidas (\n  phone, nombre, message_id, tipo, texto, audio_id,\n  tipo_procesado, created_at, fecha_hora, estado,\n  order_id, delivery_type, address, payment_method, notas, role\n)\nVALUES (\n  '{{ ($json.phone || \"\").replace(/\\'/g, \"''\") }}',\n  '',\n  '{{ ($json.message_id || \"\").replace(/\\'/g, \"''\") }}',\n  '{{ ($json.tipo || \"text\").replace(/\\'/g, \"''\") }}',\n  '{{ ($json.texto || \"\").replace(/\\'/g, \"''\") }}',\n  '{{ ($json.audio_id || \"\").replace(/\\'/g, \"''\") }}',\n  '{{ ($json.tipo_procesado || \"\").replace(/\\'/g, \"''\") }}',\n  NOW(),\n  '{{ ($json.fecha_hora || \"\").replace(/\\'/g, \"''\") }}',\n  '{{ ($json.estado || \"\").replace(/\\'/g, \"''\") }}',\n  NULLIF('{{ $json.order_id || \"\" }}', ''),\n  '{{ ($json.delivery_type || \"\").replace(/\\'/g, \"''\") }}',\n  '{{ ($json.address || \"\").replace(/\\'/g, \"''\") }}',\n  '{{ ($json.payment_method || \"\").replace(/\\'/g, \"''\") }}',\n  '{{ ($json.notas || \"\").replace(/\\'/g, \"''\") }}',\n  'user'\n)\nRETURNING *",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_POSTGRES_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "ca924c6d-b715-474d-a71c-66074873ec47",
+      "name": "Send message",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1,
+      "position": [
+        6480,
+        400
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "phoneNumberId": "TU_PHONE_NUMBER_ID",
+        "recipientPhoneNumber": "={{ $('Normalizar IA').first().json.phone }}",
+        "textBody": "={{ $('Normalizar IA').first().json.respuesta }}"
+      },
+      "credentials": {
+        "whatsAppApi": {
+          "id": "TU_CREDENTIAL_ID",
+          "name": "TU_WHATSAPP_CREDENTIAL"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "WhatsApp Trigger": {
+      "main": [
+        [
+          {
+            "node": "🧩 Parsear Mensaje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🧩 Parsear Mensaje": {
+      "main": [
+        [
+          {
+            "node": "🚦 ¿Es mensaje válido?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🚦 ¿Es mensaje válido?": {
+      "main": [
+        [
+          {
+            "node": "Send message tipo inválido",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "🎤 ¿Es audio o texto?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🎤 ¿Es audio o texto?": {
+      "main": [
+        [
+          {
+            "node": "Traer audios",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "📝 Procesar Texto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Traer audios": {
+      "main": [
+        [
+          {
+            "node": "📥 Obtener URL Audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📥 Obtener URL Audio": {
+      "main": [
+        [
+          {
+            "node": "🗣️ Transcribir Audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🗣️ Transcribir Audio": {
+      "main": [
+        [
+          {
+            "node": "🔀 Unir Audio con Datos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🔀 Unir Audio con Datos": {
+      "main": [
+        [
+          {
+            "node": "Guardar cliente solo con telefono",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📝 Procesar Texto": {
+      "main": [
+        [
+          {
+            "node": "Guardar cliente solo con telefono",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar cliente solo con telefono": {
+      "main": [
+        [
+          {
+            "node": "Detectar nombre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detectar nombre": {
+      "main": [
+        [
+          {
+            "node": "AI Agent (nombre)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent (nombre)": {
+      "main": [
+        [
+          {
+            "node": "parsear respuesta nombre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "parsear respuesta nombre": {
+      "main": [
+        [
+          {
+            "node": "💾 Upsert nombre si existe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "💾 Upsert nombre si existe": {
+      "main": [
+        [
+          {
+            "node": "📦 Preparar contexto para IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📦 Preparar contexto para IA": {
+      "main": [
+        [
+          {
+            "node": "AI Agent (principal)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent (principal)": {
+      "main": [
+        [
+          {
+            "node": "🛠 Normalizar salida IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🛠 Normalizar salida IA": {
+      "main": [
+        [
+          {
+            "node": "💾 Guardar nombre si existe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "💾 Guardar nombre si existe": {
+      "main": [
+        [
+          {
+            "node": "¿Es confirmación de pedido?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Es confirmación de pedido?": {
+      "main": [
+        [
+          {
+            "node": "Confirmar Pedido DB",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Volver a normalizar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirmar Pedido DB": {
+      "main": [
+        [
+          {
+            "node": "Normalizar Confirmacion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar Confirmacion": {
+      "main": [
+        [
+          {
+            "node": "Volver a normalizar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Volver a normalizar": {
+      "main": [
+        [
+          {
+            "node": "Normalizar IA",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "🧼 Normalizar mensaje cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar IA": {
+      "main": [
+        [
+          {
+            "node": "💾 Guardar Respuesta Bot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "💾 Guardar Respuesta Bot": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🧼 Normalizar mensaje cliente": {
+      "main": [
+        [
+          {
+            "node": "💾 Guardar Conversación Procesada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "💾 Guardar Conversación Procesada": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Send message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model (nombre)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent (nombre)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model (principal)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent (principal)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "verificar_cliente": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent (principal)",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "leer_historial": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent (principal)",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "obtener_pedido_abierto": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent (principal)",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "crear_pedido": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent (principal)",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "agregar_item_pedido": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent (principal)",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "quitar_item_pedido": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent (principal)",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "modificar_item_pedido": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent (principal)",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "actualizar_tipo_entrega": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent (principal)",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "guardar_direccion": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent (principal)",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "guardar_metodo_pago": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent (principal)",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "confirmar_pedido": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent (principal)",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "cancelar_pedido": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent (principal)",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "obtener_catalogo": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent (principal)",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "a590301c-0399-4c30-8e63-7db5d873eff0",
+  "id": "7da1534d-d206-4583-8282-b3b1371e1c05",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "TU_INSTANCE_ID"
+  },
+  "tags": []
+}
